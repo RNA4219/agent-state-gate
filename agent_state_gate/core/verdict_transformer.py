@@ -232,6 +232,7 @@ class VerdictTransformer:
         permission_level = self._derive_permission_level(decision_packet)
         uncertainty_score = decision_packet.get("composite_score", 0.0)
         self_correction_count = decision_packet.get("self_correction_count", 0)
+        sla_status = decision_packet.get("sla_status", "pending")
 
         # Resolve verdict
         verdict = resolve_verdict(
@@ -243,7 +244,7 @@ class VerdictTransformer:
             permission_level=permission_level,
             uncertainty_score=uncertainty_score,
             self_correction_count=self_correction_count,
-            sla_status="pending"
+            sla_status=sla_status
         )
 
         # Build reason string
@@ -262,6 +263,7 @@ class VerdictTransformer:
             permission_level=permission_level,
             uncertainty_score=uncertainty_score,
             self_correction_count=self_correction_count,
+            sla_status=sla_status,
             verdict_reason=reason
         )
 
@@ -304,14 +306,20 @@ class VerdictTransformer:
 
     def _build_evidence_summary(self, evidence_result: dict) -> EvidenceSummary:
         """Build EvidenceSummary from evidence report."""
-        # Calculate evidence strength
         required = evidence_result.get("required_evidence", [])
         collected = evidence_result.get("collected_evidence", [])
 
-        if not required:
+        # A reported strength (as the assessment engine reads it) is
+        # authoritative; only fall back to counting when it is absent.
+        reported = evidence_result.get("evidence_strength")
+        if reported is not None:
+            strength = reported
+        elif not required:
             strength = 1.0
         else:
-            strength = len(collected) / len(required)
+            # Count only distinct collected items that satisfy a requirement.
+            satisfied = set(required).intersection(collected)
+            strength = len(satisfied) / len(required)
 
         return EvidenceSummary(
             evidence_strength=strength,

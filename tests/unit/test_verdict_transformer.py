@@ -262,6 +262,48 @@ class TestVerdictTransformer:
 
         assert context.final_verdict == Verdict.STALE_BLOCKED
 
+    def test_transform_hold_sla_timeout_returns_deny(self):
+        """transform forwards the packet's sla_status (AC-003-CASE-008)."""
+        transformer = VerdictTransformer()
+
+        decision_packet = {"decision": "hold", "sla_status": "timeout"}
+        stale_result = {"fresh": True}
+        obligation_result = {"fulfillment_rate": 1.0}
+        approval_result = {"missing_approvals": []}
+        evidence_result = {"evidence_strength": 1.0}
+
+        context = transformer.transform(
+            decision_packet=decision_packet,
+            stale_result=stale_result,
+            obligation_result=obligation_result,
+            approval_result=approval_result,
+            evidence_result=evidence_result,
+        )
+
+        assert context.final_verdict == Verdict.DENY
+        assert context.sla_status == "timeout"
+
+    def test_transform_uses_reported_evidence_strength(self):
+        """A reported evidence_strength is honored (AC-003-CASE-003)."""
+        transformer = VerdictTransformer()
+
+        decision_packet = {"decision": "pass", "composite_score": 0.9}
+        stale_result = {"fresh": True}
+        obligation_result = {"fulfillment_rate": 1.0}
+        approval_result = {"missing_approvals": []}
+        evidence_result = {"evidence_strength": 0.7}
+
+        context = transformer.transform(
+            decision_packet=decision_packet,
+            stale_result=stale_result,
+            obligation_result=obligation_result,
+            approval_result=approval_result,
+            evidence_result=evidence_result,
+        )
+
+        assert context.final_verdict == Verdict.NEEDS_APPROVAL
+        assert context.evidence_summary.evidence_strength == 0.7
+
 
 class TestVerdictEnum:
     """Tests for Verdict enum."""
